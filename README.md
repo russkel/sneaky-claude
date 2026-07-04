@@ -58,7 +58,7 @@ untouched. To undo it, disable/uninstall the `sneaky-fetch` plugin. The
 ```bash
 sneaky-fetch <url> [--full|--raw|--screenshot|--json] [--timeout 60] [--proxy socks5://…]
 annas-archive-fetch search "TITLE AUTHOR" [--ext pdf] [--max-results 20]
-annas-archive-fetch download <md5> --out ./downloads [--no-slow] [--list]
+annas-archive-fetch download <md5> --out ./downloads [--no-ipfs] [--no-slow] [--list]
 scihub-fetch <DOI> --out ./downloads [--timeout 60]
 ```
 

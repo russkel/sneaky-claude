@@ -226,15 +226,23 @@ def ensure_daemon(daemon_timeout: int = 60, autostart: bool = True) -> bool:
     return False
 
 
+class KuboTimeout(Exception):
+    """Raised when `ipfs get` exceeds its timeout (kubo couldn't fetch in time)."""
+
+
 def kubo_get(cid: str, target, timeout: int):
-    """`ipfs get <cid> -o <target>`; return the path on success, else None."""
+    """`ipfs get <cid> -o <target>`; return the path on success, None on failure.
+
+    Raises KuboTimeout if the command times out — the caller treats that as a
+    signal that IPFS is unlikely to serve this content and skips it entirely.
+    """
     try:
         r = subprocess.run(
             ["ipfs", "get", cid, "-o", str(target)],
             timeout=timeout, capture_output=True, text=True,
         )
     except subprocess.TimeoutExpired:
-        return None
+        raise KuboTimeout()
     if r.returncode == 0 and Path(target).exists():
         return Path(target)
     return None
@@ -260,7 +268,7 @@ async def run_download(
     timeout=8,
     daemon_timeout=60,
     gateways=None,
-    use_kubo=True,
+    use_ipfs=True,
     use_slow=True,
     autostart_daemon=True,
     list_only=False,
@@ -281,20 +289,28 @@ async def run_download(
     name = derive_filename(first_url, cids[0] if cids else md5, extension)
 
     # 1. kubo path
-    if use_kubo and ipfs_available() and cids:
+    kubo_timed_out = False
+    if use_ipfs and ipfs_available() and cids:
         if ensure_daemon(daemon_timeout=daemon_timeout, autostart=autostart_daemon):
             dest = resolve_out_path(out, name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             for cid in cids:
-                path = kubo_get(cid, dest, timeout=timeout)
+                try:
+                    path = kubo_get(cid, dest, timeout=timeout)
+                except KuboTimeout:
+                    # kubo (a full IPFS node) couldn't fetch in time; the public
+                    # gateways almost certainly won't either — skip IPFS entirely.
+                    print("kubo timed out; skipping IPFS (gateways too)", file=sys.stderr)
+                    kubo_timed_out = True
+                    break
                 if path:
                     print(path)
                     return 0
         else:
             print("IPFS daemon unavailable; falling back to gateways", file=sys.stderr)
 
-    # 2. IPFS gateway fallback
-    if gw_urls:
+    # 2. IPFS gateway fallback (skipped if IPFS is disabled or kubo timed out)
+    if use_ipfs and gw_urls and not kubo_timed_out:
         path = await download_first_working(
             gw_urls, out, timeout=timeout, fallback_stem=cids[0] if cids else md5, extension=extension
         )
@@ -338,7 +354,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     d.add_argument("--timeout", type=int, default=8, help="Per-attempt timeout (s)")
     d.add_argument("--daemon-timeout", type=int, default=60, help="Daemon startup wait (s)")
     d.add_argument("--gateways", default=None, help="Comma-separated gateway hosts to override")
-    d.add_argument("--no-kubo", action="store_true", help="Skip kubo; gateways only")
+    d.add_argument("--no-ipfs", action="store_true", help="Skip all IPFS (kubo + gateways); use slow-partner servers only")
     d.add_argument("--no-slow", action="store_true", help="Skip the slow-partner-server fallback")
     d.add_argument("--no-daemon-autostart", action="store_true", help="Do not start the daemon")
     d.add_argument("--list", action="store_true", dest="list_only", help="Print CIDs+gateways, do not download")
@@ -371,7 +387,7 @@ def main() -> int:
                 timeout=args.timeout,
                 daemon_timeout=args.daemon_timeout,
                 gateways=hosts,
-                use_kubo=not args.no_kubo,
+                use_ipfs=not args.no_ipfs,
                 use_slow=not args.no_slow,
                 autostart_daemon=not args.no_daemon_autostart,
                 list_only=args.list_only,
