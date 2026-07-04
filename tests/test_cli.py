@@ -69,3 +69,21 @@ def test_cli_forwards_proxy_flag_to_fetch(monkeypatch, capsys):
     code = cli.main(["https://x.com", "--proxy", "socks5://127.0.0.1:9050"])
     assert code == 0
     assert captured["proxy"] == "socks5://127.0.0.1:9050"
+
+def test_cli_headless_default_true(monkeypatch, capsys):
+    captured = {}
+    async def fake_fetch(url, **kw):
+        captured.update(kw)
+        return _fake_result()
+    monkeypatch.setattr(F, "fetch", fake_fetch)
+    assert cli.main(["https://x.com"]) == 0
+    assert captured["headless"] is True
+
+def test_cli_no_headless_flag_sets_headless_false(monkeypatch, capsys):
+    captured = {}
+    async def fake_fetch(url, **kw):
+        captured.update(kw)
+        return _fake_result()
+    monkeypatch.setattr(F, "fetch", fake_fetch)
+    assert cli.main(["https://x.com", "--no-headless"]) == 0
+    assert captured["headless"] is False
