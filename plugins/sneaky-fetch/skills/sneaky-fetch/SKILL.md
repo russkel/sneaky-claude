@@ -33,10 +33,31 @@ The `sneaky-fetch` command must be on your PATH (it ships with the sneaky-claude
   need to interpret it visually, use the Read tool on that path (Read has vision).
 - `--screenshot` likewise prints a PNG path you can Read for a visual of the page.
 
+## CAPTCHAs & bot challenges
+
+If the output is a bot-verification / CAPTCHA page instead of the real content —
+e.g. the title is "Just a moment…", the body says "Verify you are human" /
+"Checking your browser" (a Cloudflare/Turnstile interstitial), or the page comes
+back near-empty — retrying with a bigger `--timeout` will NOT help: a human has
+to solve it.
+
+**Do not run `--no-headless` yourself.** It opens a visible browser window and
+blocks on stdin waiting for a keypress, so it will hang a non-interactive Bash
+call. Instead, tell the user to run it in their own terminal, solve the
+challenge, and press Enter:
+
+    sneaky-fetch <url> --no-headless
+
+That shows the real browser, waits (no navigation timeout) while they complete
+the challenge, then captures the resolved page and prints it just like a normal
+fetch. Use the output they hand back.
+
 ## Notes
 
 - Use WebSearch to discover URLs, then sneaky-fetch to read them.
-- If a fetch times out or hits a challenge, retry with a larger `--timeout`.
+- If a fetch times out on a slow page, retry with a larger `--timeout`. A CAPTCHA
+  / bot-verification page is a different problem — see **CAPTCHAs & bot
+  challenges** above (more time won't fix it).
 - `--proxy` routes the fetch through Chromium's `--proxy-server` (supports
   `http://`, `https://`, `socks5://`). When `--proxy` is set the pre-render
   content-type sniff is skipped to avoid leaking your real IP/DNS, so
