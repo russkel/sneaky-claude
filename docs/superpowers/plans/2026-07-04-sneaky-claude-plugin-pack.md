@@ -684,13 +684,13 @@ description: Use when you need the full text (PDF) of a specific journal or conf
 Fetch a paywalled paper's PDF with the local `scihub-fetch` command. **A paper must
 first be resolved to its DOI**; `scihub-fetch <DOI>` then downloads the PDF to disk.
 
-**Core principle:** exhaust open/legal sources first (arXiv, PubMed Central, the
+**Core principle:** exhaust open sources first (arXiv, PubMed Central, the
 publisher's OA page, the author's site). Only then resolve the DOI and use
 `scihub-fetch`. Do not hand-crawl publisher or mirror pages.
 
 ## When to Use
 
-- You need the actual PDF of a specific paper and it isn't freely/legally available.
+- You need the actual PDF of a specific paper and it isn't freely available.
 - You have, or can look up, the paper's DOI.
 
 **When NOT to use:**

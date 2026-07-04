@@ -21,7 +21,7 @@ Two local CLI tools on this machine fetch documents that open collections don't 
 - You have a DOI for a paywalled paper → use `scihub-fetch` (see below).
 
 **When NOT to use:**
-- The text is freely/legally available → use that instead.
+- The text is openly available → use that instead.
 - You only need a short quote/citation obtainable from a preview or the abstract.
 - A copy already exists on this machine → search the filesystem first.
 
@@ -37,7 +37,7 @@ Downloads use IPFS; if the `ipfs` (kubo) daemon isn't running the download step 
 
 ## Workflow — books
 
-1. **Confirm** the book isn't in open/legal sources and isn't already on disk.
+1. **Confirm** the book isn't in open sources and isn't already on disk.
 2. **Search** — prints a JSON array of candidates:
    ```bash
    annas-archive-fetch search "TITLE AUTHOR" --max-results 20

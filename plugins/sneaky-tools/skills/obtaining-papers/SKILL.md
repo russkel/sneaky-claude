@@ -10,17 +10,17 @@ description: Use when you need the full text (PDF) of a specific journal or conf
 Fetch a paywalled paper's PDF with the local `scihub-fetch` command. **A paper must
 first be resolved to its DOI**; `scihub-fetch <DOI>` then downloads the PDF to disk.
 
-**Core principle:** exhaust open/legal sources first (arXiv, PubMed Central, the
+**Core principle:** exhaust open sources first (arXiv, PubMed Central, the
 publisher's OA page, the author's site). Only then resolve the DOI and use
 `scihub-fetch`. Do not hand-crawl publisher or mirror pages.
 
 ## When to Use
 
-- You need the actual PDF of a specific paper and it isn't freely/legally available.
+- You need the actual PDF of a specific paper and it isn't openly available.
 - You have, or can look up, the paper's DOI.
 
 **When NOT to use:**
-- The PDF is freely available (arXiv / PMC / publisher OA) → use that.
+- The PDF is openly available (arXiv / PMC / publisher OA) → use that.
 - You only need the abstract or a citation → get it from the metadata.
 - It's a book, not a paper → use the `obtaining-books` skill.
 
@@ -30,7 +30,7 @@ publisher's OA page, the author's site). Only then resolve the DOI and use
 
 ## Workflow
 
-1. **Confirm** the paper isn't freely available and isn't already on disk.
+1. **Confirm** the paper isn't openly available and isn't already on disk.
 2. **Resolve the DOI.** If you don't already have it:
    - Look it up from the citation via Crossref:
      `curl -s "https://api.crossref.org/works?query.bibliographic=<title + authors + year>&rows=1"`
