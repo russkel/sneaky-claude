@@ -14,4 +14,4 @@ async def test_live_example_com():
     # titles (documented gotcha in docs/API_NOTES.md), so "Example Domain"
     # only reliably survives in r.title for this tiny page, not r.body.
     assert r.title == "Example Domain"
-    assert r.body.strip() != ""
+    assert "for use in documentation examples" in r.body.lower()
