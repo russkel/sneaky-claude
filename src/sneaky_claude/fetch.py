@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, os, secrets, tempfile
+import asyncio, os, secrets, sys, tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,9 +45,16 @@ async def sniff(url: str, timeout: float, *, transport=None):
             body = await resp.aread() if need_body else None
             return ct or None, resp.status_code, body, str(resp.url)
 
-async def _navigate(browser, url: str, screenshot: bool, dest_dir):
+async def _navigate(browser, url: str, screenshot: bool, dest_dir, *, interactive=False):
     page = await browser.get(url)
-    await page.sleep(2)
+    if interactive:
+        # Headed mode: give the human time to solve a CAPTCHA/challenge in the
+        # visible window, then capture the resolved page when they hit Enter.
+        print("Browser window open — solve any CAPTCHA/challenge, then press Enter here to continue…",
+              file=sys.stderr, flush=True)
+        await asyncio.to_thread(sys.stdin.readline)
+    else:
+        await page.sleep(2)
     html = await page.get_content()
     title = await page.evaluate("document.title")
     final_url = await page.evaluate("location.href")
@@ -61,17 +68,23 @@ async def _navigate(browser, url: str, screenshot: bool, dest_dir):
 def browser_args_for(proxy: str | None) -> list[str] | None:
     return [f"--proxy-server={proxy}"] if proxy else None
 
-async def render(url: str, timeout: float, *, screenshot: bool, dest_dir, proxy: str | None = None):
-    browser = await zd.start(headless=True, browser_executable_path=resolve_browser(),
+async def render(url: str, timeout: float, *, screenshot: bool, dest_dir,
+                 proxy: str | None = None, headless: bool = True):
+    browser = await zd.start(headless=headless, browser_executable_path=resolve_browser(),
                              browser_args=browser_args_for(proxy))
     try:
-        return await asyncio.wait_for(_navigate(browser, url, screenshot, dest_dir),
-                                      timeout=timeout)
+        nav = _navigate(browser, url, screenshot, dest_dir, interactive=not headless)
+        # Headed mode is a human-paced CAPTCHA session — don't cap it with the
+        # navigation timeout; the user decides when they're done (press Enter).
+        if headless:
+            return await asyncio.wait_for(nav, timeout=timeout)
+        return await nav
     finally:
         await browser.stop()
 
 async def fetch(url: str, *, full=False, screenshot=False, raw=False,
-                timeout: float = 30.0, dest_dir=None, proxy: str | None = None) -> Result:
+                timeout: float = 30.0, dest_dir=None, proxy: str | None = None,
+                headless: bool = True) -> Result:
     url = upgrade(url)
     if proxy:
         # Never let the plain-httpx sniff leak the real IP/DNS ahead of a
@@ -94,7 +107,7 @@ async def fetch(url: str, *, full=False, screenshot=False, raw=False,
         body_text, truncated = cap(text)
         return Result(final_url, None, status, ct, body_text, truncated, None, False)
     html, final_url, title, shot = await render(url, timeout, screenshot=screenshot,
-                                                dest_dir=dest_dir, proxy=proxy)
+                                                dest_dir=dest_dir, proxy=proxy, headless=headless)
     if raw:
         raw_body, truncated = cap(html)
         return Result(final_url, title, status, ct, raw_body, truncated, shot, False)
