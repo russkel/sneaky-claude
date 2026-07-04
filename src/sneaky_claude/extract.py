@@ -26,7 +26,7 @@ def _cap(md: str) -> tuple[str, bool]:
 def to_markdown(html: str, *, full: bool = False) -> tuple[str, bool]:
     if full:
         return _cap(_whole_page(html))
-    md = trafilatura.extract(html, output_format="markdown", include_formatting=True)
-    if not md or not md.strip():
+    md = (trafilatura.extract(html, output_format="markdown", include_formatting=True) or "").strip()
+    if not md:
         md = _whole_page(html)
     return _cap(md)
