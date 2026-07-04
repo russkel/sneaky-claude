@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, os, tempfile
+import asyncio, os, secrets, tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import httpx
 import zendriver as zd
 
 from . import binary
-from .extract import to_markdown
+from .extract import cap, to_markdown
 
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -25,7 +25,7 @@ class Result:
     is_binary: bool
 
 def upgrade(url: str) -> str:
-    return "https://" + url[len("http://"):] if url.startswith("http://") else url
+    return "https://" + url[len("http://"):] if url[:7].lower() == "http://" else url
 
 def resolve_browser() -> str | None:
     env = os.environ.get("SNEAKY_BROWSER_PATH")
@@ -54,7 +54,7 @@ async def _navigate(browser, url: str, screenshot: bool, dest_dir):
     shot = None
     if screenshot:
         d = _dest(dest_dir); d.mkdir(parents=True, exist_ok=True)
-        shot = str(d / "sneakyfetch-screenshot.png")
+        shot = str(d / f"sneakyfetch-screenshot-{secrets.token_hex(4)}.png")
         await page.save_screenshot(shot, format="png", full_page=True)
     return html, final_url or url, title, shot
 
@@ -69,7 +69,12 @@ async def render(url: str, timeout: float, *, screenshot: bool, dest_dir):
 async def fetch(url: str, *, full=False, screenshot=False, raw=False,
                 timeout: float = 30.0, dest_dir=None) -> Result:
     url = upgrade(url)
-    ct, status, body, final_url = await sniff(url, timeout)
+    try:
+        ct, status, body, final_url = await sniff(url, timeout)
+    except Exception:
+        # A blocked/reset plain-httpx sniff must not kill the whole fetch —
+        # fall through to the browser render (the case this tool exists for).
+        ct, status, body, final_url = None, None, None, url
     if binary.is_binary(ct):
         data = body or b""
         path = binary.persist(data, ct, _dest(dest_dir))
@@ -77,10 +82,12 @@ async def fetch(url: str, *, full=False, screenshot=False, raw=False,
                       False, None, True)
     if ct and "text/html" not in ct.lower():           # non-HTML text: pass through
         text = (body or b"").decode("utf-8", "ignore")
-        return Result(final_url, None, status, ct, text, False, None, False)
+        body_text, truncated = cap(text)
+        return Result(final_url, None, status, ct, body_text, truncated, None, False)
     html, final_url, title, shot = await render(url, timeout, screenshot=screenshot,
                                                 dest_dir=dest_dir)
     if raw:
-        return Result(final_url, title, status, ct, html, False, shot, False)
+        raw_body, truncated = cap(html)
+        return Result(final_url, title, status, ct, raw_body, truncated, shot, False)
     md, truncated = to_markdown(html, full=full)
     return Result(final_url, title, status, ct, md, truncated, shot, False)

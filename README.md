@@ -126,3 +126,20 @@ by default — set `SNEAKY_LIVE_TESTS=1` to run it.
 
 LLM-based summarization, response caching, and domain-allowlist preflight
 checks are intentionally not implemented.
+
+## Known limitations / notes
+
+- The `status` field (and printed `Status:` header) is the HTTP status code
+  from the initial plain-httpx "sniff" request, not from the browser's
+  render of the page. If the sniff fails (e.g. blocked/reset by bot
+  protection), the fetch falls back to a browser render and `status` is
+  reported as `None` even though the render itself succeeded.
+- The settings snippet and hook path in this README hardcode
+  `$HOME/.claude/...`. If you use `CLAUDE_CONFIG_DIR` to point Claude Code
+  at a non-default config directory, `install.sh` links into that directory
+  correctly, but you'll need to adjust the hook path yourself when
+  hand-merging `claude/settings.snippet.json`.
+- Binary downloads are read fully into memory before being written to disk
+  (no streaming to file), and non-UTF-8 non-HTML text passthrough is decoded
+  with `errors="ignore"`, which can silently drop or mangle bytes. Both are
+  documented follow-ups, not yet guarded against.

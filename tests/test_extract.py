@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from sneaky_claude.extract import _whole_page, to_markdown
+from sneaky_claude.extract import _whole_page, cap, to_markdown
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -46,3 +46,19 @@ def test_truncation_marker_and_flag():
     assert truncated is True
     assert len(md.encode()) <= 1_048_576 + len("\n\n[content truncated]")
     assert md.endswith("[content truncated]")
+
+
+def test_cap_is_public_and_truncates_arbitrary_text():
+    # cap() must be usable directly on non-HTML passthrough / raw text, not
+    # just on markdown produced by to_markdown() — this exercises that path
+    # cheaply without going through fetch()/render().
+    small = "hello world"
+    body, truncated = cap(small)
+    assert body == small
+    assert truncated is False
+
+    big = "x" * (1_048_576 + 5000)
+    body, truncated = cap(big)
+    assert truncated is True
+    assert len(body.encode()) <= 1_048_576 + len("\n\n[content truncated]")
+    assert body.endswith("[content truncated]")

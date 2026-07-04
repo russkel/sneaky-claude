@@ -1,12 +1,12 @@
 [project]
 name = "sneaky-claude"
 version = "0.1.0"
-description = "Add your description here"
+description = "Bot-evading, JavaScript-rendering replacement for Claude Code's WebFetch (sneaky-fetch)."
 readme = "README.md"
 authors = [
     { name = "Russ Webber", email = "russ.webber@greenroomrobotics.com" }
 ]
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28.1",
     "markdownify>=1.2.3",

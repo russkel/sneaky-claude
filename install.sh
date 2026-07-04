@@ -8,8 +8,8 @@ uv tool install --from "$REPO" sneaky-claude --force
 
 echo "Linking hook and skill into $CLAUDE_DIR ..."
 mkdir -p "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/skills"
-ln -sf "$REPO/claude/hooks/block-webfetch.sh" "$CLAUDE_DIR/hooks/block-webfetch.sh"
-ln -sf "$REPO/claude/skills/sneaky-fetch" "$CLAUDE_DIR/skills/sneaky-fetch"
+ln -sfn "$REPO/claude/hooks/block-webfetch.sh" "$CLAUDE_DIR/hooks/block-webfetch.sh"
+ln -sfn "$REPO/claude/skills/sneaky-fetch" "$CLAUDE_DIR/skills/sneaky-fetch"
 
 echo
 echo "MANUAL STEP: merge claude/settings.snippet.json into $CLAUDE_DIR/settings.json"

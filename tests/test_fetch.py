@@ -71,6 +71,22 @@ def _mock_transport(content_type: str, body: bytes) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 @pytest.mark.asyncio
+async def test_fetch_falls_back_to_render_when_sniff_raises(monkeypatch, tmp_path):
+    # Bot-protected sites can block/reset the plain-httpx sniff request; that
+    # must degrade gracefully to a browser render, not kill the whole fetch.
+    async def fake_sniff(url, timeout):
+        raise httpx.ConnectError("connection reset")
+    async def fake_render(url, timeout, *, screenshot, dest_dir):
+        return ("<html><body><article><h1>T</h1><p>Rendered body.</p></article></body></html>",
+                "https://x.com/final", "T", None)
+    monkeypatch.setattr(F, "sniff", fake_sniff)
+    monkeypatch.setattr(F, "render", fake_render)
+    r = await F.fetch("https://x.com", dest_dir=tmp_path)
+    assert r.status is None
+    assert r.is_binary is False
+    assert "Rendered body." in r.body
+
+@pytest.mark.asyncio
 async def test_sniff_does_not_read_body_for_text_html():
     transport = _mock_transport("text/html; charset=utf-8", b"<html>hi</html>")
     ct, status, body, final_url = await F.sniff("https://x.com", 5.0, transport=transport)

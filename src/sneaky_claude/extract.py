@@ -16,7 +16,7 @@ def _whole_page(html: str) -> str:
     return markdownify(str(soup), heading_style="ATX").strip()
 
 
-def _cap(md: str) -> tuple[str, bool]:
+def cap(md: str) -> tuple[str, bool]:
     if len(md.encode()) <= CAP:
         return md, False
     truncated = md.encode()[:CAP].decode("utf-8", "ignore")
@@ -25,8 +25,8 @@ def _cap(md: str) -> tuple[str, bool]:
 
 def to_markdown(html: str, *, full: bool = False) -> tuple[str, bool]:
     if full:
-        return _cap(_whole_page(html))
+        return cap(_whole_page(html))
     md = (trafilatura.extract(html, output_format="markdown", include_formatting=True) or "").strip()
     if not md:
         md = _whole_page(html)
-    return _cap(md)
+    return cap(md)
