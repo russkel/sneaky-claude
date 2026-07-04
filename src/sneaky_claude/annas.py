@@ -4,19 +4,18 @@
 import argparse
 import asyncio
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlencode, quote_plus, urlparse, parse_qs, unquote
+from urllib.parse import urlencode, quote_plus
 
-import httpx
 from selectolax.parser import HTMLParser
 
 from ._browser import browser_session, fetch_html
+from ._download import resolve_out_path, derive_filename, download_first_working
 
 DEFAULT_BASE = "https://annas-archive.gl"
 
@@ -57,21 +56,6 @@ def md5_from_arg(arg: str) -> str:
     if not m:
         raise ValueError(f"No md5 hash found in: {arg!r}")
     return m.group(1).lower()
-
-
-def derive_filename(gateway_url: str, cid: str, extension: str | None = None) -> str:
-    """Pick a filename: the ?filename= param, else the URL's last path segment, else cid[.ext]."""
-    parsed = urlparse(gateway_url)
-    name = parse_qs(parsed.query).get("filename", [None])[0]
-    if name:
-        # parse_qs already URL-decoded the value; never allow path separators
-        return os.path.basename(name)
-    # Partner URLs (e.g. slow-download servers) carry the filename in the last
-    # path segment, URL-encoded, with no ?filename= param.
-    seg = os.path.basename(unquote(parsed.path))
-    if seg and "." in seg:
-        return seg
-    return f"{cid}.{extension}" if extension else cid
 
 
 def _strip_comments(html: str) -> str:
@@ -191,28 +175,6 @@ async def run_search(query, *, base=DEFAULT_BASE, ext="pdf", lang="en", sort="",
     return results[:max_results]
 
 
-def looks_like_html(content_type, head: bytes) -> bool:
-    """True if the response is an HTML page (a blocked/landing page, not a file)."""
-    if content_type and "text/html" in content_type.lower():
-        return True
-    prefix = head[:512].lstrip().lower()
-    return (
-        prefix.startswith(b"<!doctype")
-        or prefix.startswith(b"<html")
-        or b"<head" in prefix[:200]
-    )
-
-
-def resolve_out_path(out, filename: str) -> Path:
-    """Resolve --out (dir or explicit file) + a derived filename to a target path."""
-    if out is None:
-        return Path.cwd() / filename
-    p = Path(out)
-    if p.is_dir() or str(out).endswith("/") or p.suffix == "":
-        return p / filename
-    return p
-
-
 def ipfs_available() -> bool:
     return shutil.which("ipfs") is not None
 
@@ -278,43 +240,6 @@ def kubo_get(cid: str, target, timeout: int):
     return None
 
 
-async def gateway_download(urls, out, *, timeout, cid, extension=None):
-    """Try each gateway URL in order; save the first non-HTML 200/206 response."""
-    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
-        for url in urls:
-            tmp = None
-            try:
-                async with client.stream("GET", url) as resp:
-                    if resp.status_code not in (200, 206):
-                        continue
-                    ctype = resp.headers.get("content-type", "")
-                    chunks = resp.aiter_bytes()
-                    try:
-                        first = await chunks.__anext__()
-                    except StopAsyncIteration:
-                        first = b""
-                    if looks_like_html(ctype, first):
-                        continue
-                    path = resolve_out_path(out, derive_filename(url, cid, extension))
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(path.suffix + ".part")
-                    with open(tmp, "wb") as f:
-                        f.write(first)
-                        async for chunk in chunks:
-                            f.write(chunk)
-                    os.replace(tmp, path)
-                    return path
-            except (httpx.HTTPError, OSError) as e:
-                print(f"skip {url}: {e}", file=sys.stderr)
-                if tmp is not None:
-                    try:
-                        tmp.unlink()
-                    except OSError:
-                        pass
-                continue
-    return None
-
-
 def _gateway_urls_for(cids, override_hosts, scraped):
     """Use scraped Anna's gateways, or build URLs from --gateways hosts × CIDs."""
     if not override_hosts:
@@ -370,8 +295,8 @@ async def run_download(
 
     # 2. IPFS gateway fallback
     if gw_urls:
-        path = await gateway_download(
-            gw_urls, out, timeout=timeout, cid=cids[0] if cids else md5, extension=extension
+        path = await download_first_working(
+            gw_urls, out, timeout=timeout, fallback_stem=cids[0] if cids else md5, extension=extension
         )
         if path:
             print(path)
@@ -385,7 +310,7 @@ async def run_download(
             direct = await resolve_slow_download_url(f"{base}{path_frag}")
             if not direct:
                 continue
-            path = await gateway_download([direct], out, timeout=timeout, cid=md5, extension=extension)
+            path = await download_first_working([direct], out, timeout=timeout, fallback_stem=md5, extension=extension)
             if path:
                 print(path)
                 return 0

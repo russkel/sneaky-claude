@@ -1,5 +1,6 @@
 from pathlib import Path
-from sneaky_claude.annas import looks_like_html, resolve_out_path, _gateway_urls_for
+from sneaky_claude._download import looks_like_html, resolve_out_path
+from sneaky_claude.annas import _gateway_urls_for
 
 
 def test_looks_like_html_by_content_type():

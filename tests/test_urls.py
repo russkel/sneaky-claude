@@ -1,5 +1,6 @@
 import pytest
-from sneaky_claude.annas import build_search_url, DEFAULT_BASE, md5_from_arg, derive_filename
+from sneaky_claude.annas import build_search_url, DEFAULT_BASE, md5_from_arg
+from sneaky_claude._download import derive_filename
 
 
 def test_build_search_url_defaults():
