@@ -39,8 +39,12 @@ Add the marketplace and install whichever plugins you want:
 /plugin install sneaky-fetch@sneaky-claude       # WebFetch replacement — DISABLES the built-in WebFetch
 ```
 
-The skills also self-bootstrap the CLIs on first use
-(`command -v … || uv tool install …`), so the explicit `uv tool install` is optional.
+Run the `uv tool install` step above to put the CLIs on your PATH — it is the
+reliable step, and the `sneaky-fetch` plugin in particular needs the
+`sneaky-fetch` CLI installed (otherwise WebFetch is blocked with no working
+replacement). The `obtaining-books`/`obtaining-papers` skills additionally
+attempt a best-effort self-install (`command -v … || uv tool install …`) on
+first use, but don't rely on it.
 
 ### ⚠️ Installing the `sneaky-fetch` plugin is a global change
 

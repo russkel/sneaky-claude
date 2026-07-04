@@ -1,18 +1,18 @@
 ---
 name: obtaining-books
-description: Use when you need the full text of a specific book (a downloadable ebook file — PDF/EPUB/DjVu) and it is NOT available from open or legal sources you have already checked (Project Gutenberg, Internet Archive / Open Library, arXiv, publisher open access, Google Books). Also for a paywalled journal paper when you have its DOI. Triggers — book/ebook not found, full text unavailable, out-of-print, paywalled, access-restricted, "buy it / interlibrary loan" is the only option, downloading a mirror keeps returning HTML/403/timeouts.
+description: Use when you need the full text of a specific book (a downloadable ebook file — PDF/EPUB/DjVu) and it is NOT available from open sources you have already checked (Project Gutenberg, Internet Archive / Open Library, arXiv, publisher open access, Google Books). Triggers — book/ebook not found, full text unavailable, out-of-print, paywalled, access-restricted, "buy it / interlibrary loan" is the only option, downloading a mirror keeps returning HTML/403/timeouts.
 ---
 
 # Obtaining Books
 
 ## Overview
 
-Two local CLI tools on this machine fetch documents that open/legal collections don't have:
+Two local CLI tools on this machine fetch documents that open collections don't have:
 
 - **`annas-archive-fetch`** — books (searches Anna's Archive; downloads via IPFS, with an automatic no-waitlist slow-partner fallback).
 - **`scihub-fetch`** — journal papers by DOI.
 
-**Core principle:** exhaust open/legal sources first. Once you've confirmed the book isn't there, **do not hand-crawl random PDF-mirror sites** (they return HTML, 403s, and timeouts and waste effort) — go straight to `annas-archive-fetch`, which resolves proper IPFS sources for you.
+**Core principle:** exhaust open sources first. Once you've confirmed the book isn't there, **do not hand-crawl random PDF-mirror sites** (they return HTML, 403s, and timeouts and waste effort) — go straight to `annas-archive-fetch`, which resolves proper IPFS sources for you.
 
 ## When to Use
 
@@ -27,7 +27,7 @@ Two local CLI tools on this machine fetch documents that open/legal collections 
 
 ## Prerequisites
 
-The commands live in the `sneaky-search` project and install as `uv` tools:
+The commands live in the `sneaky-claude` project and install as `uv` tools:
 
 ```bash
 command -v annas-archive-fetch || uv tool install --from "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/sneaky-claude" sneaky-claude
