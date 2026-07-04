@@ -1,6 +1,6 @@
 ---
 name: obtaining-papers
-description: Use when you need the full text (PDF) of a specific journal or conference paper that isn't freely available (not on arXiv, PubMed Central, a preprint server, or the publisher's open-access page). Triggers: paper not found, paywalled paper, journal article PDF, "get me this paper", need full text of a citation, DOI download, Sci-Hub.
+description: Use when you need the full text (PDF) of a specific journal or conference paper that isn't freely available (not on arXiv, PubMed Central, a preprint server, or the publisher's open-access page). Triggers — paper not found, paywalled paper, journal article PDF, "get me this paper", need full text of a citation, DOI download, Sci-Hub.
 ---
 
 # Obtaining Papers

@@ -1,6 +1,6 @@
 ---
 name: obtaining-books
-description: Use when you need the full text of a specific book (a downloadable ebook file — PDF/EPUB/DjVu) and it is NOT available from open or legal sources you have already checked (Project Gutenberg, Internet Archive / Open Library, arXiv, publisher open access, Google Books). Also for a paywalled journal paper when you have its DOI. Triggers: book/ebook not found, full text unavailable, out-of-print, paywalled, access-restricted, "buy it / interlibrary loan" is the only option, downloading a mirror keeps returning HTML/403/timeouts.
+description: Use when you need the full text of a specific book (a downloadable ebook file — PDF/EPUB/DjVu) and it is NOT available from open or legal sources you have already checked (Project Gutenberg, Internet Archive / Open Library, arXiv, publisher open access, Google Books). Also for a paywalled journal paper when you have its DOI. Triggers — book/ebook not found, full text unavailable, out-of-print, paywalled, access-restricted, "buy it / interlibrary loan" is the only option, downloading a mirror keeps returning HTML/403/timeouts.
 ---
 
 # Obtaining Books
