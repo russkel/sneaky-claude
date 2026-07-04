@@ -1,5 +1,18 @@
 # Third-party API notes (confirmed against installed versions)
 
+**Reproducibility:** every signature quoted below is produced verbatim by
+`scratch/verify_api.py`'s `print_signatures()` function, which calls
+`inspect.signature()` directly on the live, installed objects (not
+recalled/assumed from memory or docs). To regenerate and re-verify, run:
+
+```
+uv run python scratch/verify_api.py
+```
+
+The raw `inspect.signature()` output block is reproduced verbatim in the
+"Observed verify run output" section near the bottom of this file — diff
+against that if anything below is ever suspected to be stale.
+
 Confirmed by running `scratch/verify_api.py` on 2026-07-04 against:
 
 - `trafilatura==2.1.0`
@@ -18,7 +31,9 @@ Tasks 3 and 4 **must** use the signatures below.
 trafilatura.extract(filecontent, output_format="markdown", ...) -> str | None
 ```
 
-Full confirmed signature (`inspect.signature(trafilatura.extract)`):
+Full confirmed signature (`inspect.signature(trafilatura.extract)`, raw
+output from `scratch/verify_api.py`, line-wrapped here for readability —
+see the "Observed verify run output" section for the exact unwrapped line):
 
 ```
 (filecontent: Any, url: str | None = None, record_id: str | None = None,
@@ -28,11 +43,12 @@ Full confirmed signature (`inspect.signature(trafilatura.extract)`):
  target_language: str | None = None, include_tables: bool = True,
  include_images: bool = False, include_formatting: bool = False,
  include_links: bool = False, deduplicate: bool = False,
- date_extraction_params: dict | None = None, with_metadata: bool = False,
+ date_extraction_params: dict[str, typing.Any] | None = None, with_metadata: bool = False,
  only_with_metadata: bool = False, max_tree_size: int | None = None,
- url_blacklist: set | None = None, author_blacklist: set | None = None,
- settingsfile: str | None = None, prune_xpath: str | list | None = None,
- config: ConfigParser = ..., options: trafilatura.settings.Extractor | None = None
+ url_blacklist: set[str] | None = None, author_blacklist: set[str] | None = None,
+ settingsfile: str | None = None, prune_xpath: str | list[str] | None = None,
+ config: configparser.ConfigParser = <configparser.ConfigParser object at 0x...>,
+ options: trafilatura.settings.Extractor | None = None
 ) -> str | None
 ```
 
@@ -49,7 +65,7 @@ Full confirmed signature (`inspect.signature(trafilatura.extract)`):
 markdownify(html, **options) -> str
 ```
 
-- Signature is `(html, **options)` — a permissive kwargs pass-through (no fixed keyword list to introspect). `heading_style="ATX"` (as used in the brief) is accepted and produces `# Heading` style output. Confirmed: `markdownify(html, heading_style="ATX")` on the tiny snippet correctly returned `'# Hi\n\nBody text here.'` (unlike trafilatura, markdownify does not drop the heading for short input — it's a direct HTML→MD converter, not a content-extraction heuristic).
+- `inspect.signature(markdownify)` confirms: `(html, **options)` — a permissive kwargs pass-through (no fixed keyword list to introspect). `heading_style="ATX"` (as used in the brief) is accepted and produces `# Heading` style output. Confirmed: `markdownify(html, heading_style="ATX")` on the tiny snippet correctly returned `'# Hi\n\nBody text here.'` (unlike trafilatura, markdownify does not drop the heading for short input — it's a direct HTML→MD converter, not a content-extraction heuristic).
 
 ## zendriver
 
@@ -62,25 +78,52 @@ val = await page.evaluate("document.title")       # -> Any
 await browser.stop()                             # -> None
 ```
 
-All signatures used in the brief's script match the installed `zendriver==0.15.4` exactly — **no delta**:
+Classes are exposed directly off the `zendriver` package: `zendriver.Browser`
+(`zendriver.core.browser.Browser`) and `zendriver.Tab`
+(`zendriver.core.tab.Tab`). All signatures below are the raw, unedited
+output of `inspect.signature()` as printed by `scratch/verify_api.py`
+(zendriver's own methods use string/forward-reference type hints, e.g.
+`'Optional[Config]'`, which is why they appear quoted below — this is how
+`inspect.signature()` actually renders them, not a doc simplification)
+— **no delta from the brief's assumed call shapes**:
 
-- `zendriver.start(config=None, *, user_data_dir=None, headless=False, browser_executable_path=None, browser='auto', browser_args=None, sandbox=True, lang=None, host=None, port=None, expert=None, user_agent=None, **kwargs) -> Browser`
+- `zendriver.start(config: 'Optional[Config]' = None, *, user_data_dir: 'Optional[PathLike]' = None, headless: 'Optional[bool]' = False, browser_executable_path: 'Optional[PathLike]' = None, browser: 'BrowserType' = 'auto', browser_args: 'Optional[List[str]]' = None, sandbox: 'Optional[bool]' = True, lang: 'Optional[str]' = None, host: 'Optional[str]' = None, port: 'Optional[int]' = None, expert: 'Optional[bool]' = None, user_agent: 'Optional[str]' = None, **kwargs: 'Any') -> 'Browser'`
   - `headless` defaults to `False`; the brief's explicit `headless=True` is required for a headless run.
   - `browser='auto'` autodetects the system Chromium at `/usr/bin/chromium` — no need to pass `browser_executable_path` explicitly on this machine.
-- `Browser.get(self, url='about:blank', new_tab=False, new_window=False) -> Tab`
-- `Browser.stop(self) -> None`
-- `Tab.get_content(self) -> str`
-- `Tab.evaluate(self, expression, await_promise=False, return_by_value=True) -> Any | None | Tuple[RemoteObject, ExceptionDetails | None]`
-- `Tab.save_screenshot(self, filename='auto', format='jpeg', full_page=False) -> str` (not exercised by the verify script, but signature confirmed via introspection for later tasks — note default `format='jpeg'`, not `'png'`)
-- `Tab.sleep(self, t=0.25) -> None`
+- `zendriver.Browser.get(self, url: 'str' = 'about:blank', new_tab: 'bool' = False, new_window: 'bool' = False) -> 'tab.Tab'` (i.e. `zendriver.Tab`)
+- `zendriver.Browser.stop(self) -> 'None'`
+- `zendriver.Tab.get_content(self) -> 'str'`
+- `zendriver.Tab.evaluate(self, expression: 'str', await_promise: 'bool' = False, return_by_value: 'bool' = True) -> 'Any | None | typing.Tuple[cdp.runtime.RemoteObject, cdp.runtime.ExceptionDetails | None]'`
+- `zendriver.Tab.save_screenshot(self, filename: 'Optional[PathLike]' = 'auto', format: 'str' = 'jpeg', full_page: 'bool' = False) -> 'str'` (not exercised by the verify script's runtime call, but signature confirmed via introspection for later tasks — note default `format='jpeg'`, not `'png'`)
+- `zendriver.Tab.sleep(self, t: 'Union[int, float]' = 0.25) -> 'None'`
 
 ### Observed verify run output
+
+Full, exact output of `uv run python scratch/verify_api.py` (re-run
+2026-07-04 after extending the script with `print_signatures()`), including
+the raw `inspect.signature()` dumps that back every signature quoted above:
 
 ```
 trafilatura.extract(output_format='markdown') -> 'Hi\nBody text here.'
 markdownify -> '# Hi\n\nBody text here.'
 get_content len: 559 | title: Example Domain | href: https://example.com/
+
+--- inspect.signature() dumps (ground truth for docs/API_NOTES.md) ---
+trafilatura.extract(filecontent: Any, url: str | None = None, record_id: str | None = None, fast: bool = False, no_fallback: bool = False, favor_precision: bool = False, favor_recall: bool = False, include_comments: bool = True, output_format: str = 'txt', tei_validation: bool = False, target_language: str | None = None, include_tables: bool = True, include_images: bool = False, include_formatting: bool = False, include_links: bool = False, deduplicate: bool = False, date_extraction_params: dict[str, typing.Any] | None = None, with_metadata: bool = False, only_with_metadata: bool = False, max_tree_size: int | None = None, url_blacklist: set[str] | None = None, author_blacklist: set[str] | None = None, settingsfile: str | None = None, prune_xpath: str | list[str] | None = None, config: configparser.ConfigParser = <configparser.ConfigParser object at 0x7fcde15a4950>, options: trafilatura.settings.Extractor | None = None) -> str | None
+markdownify.markdownify(html, **options)
+zendriver.start(config: 'Optional[Config]' = None, *, user_data_dir: 'Optional[PathLike]' = None, headless: 'Optional[bool]' = False, browser_executable_path: 'Optional[PathLike]' = None, browser: 'BrowserType' = 'auto', browser_args: 'Optional[List[str]]' = None, sandbox: 'Optional[bool]' = True, lang: 'Optional[str]' = None, host: 'Optional[str]' = None, port: 'Optional[int]' = None, expert: 'Optional[bool]' = None, user_agent: 'Optional[str]' = None, **kwargs: 'Any') -> 'Browser'
+zendriver.Browser.get(self, url: 'str' = 'about:blank', new_tab: 'bool' = False, new_window: 'bool' = False) -> 'tab.Tab'
+zendriver.Browser.stop(self) -> 'None'
+zendriver.Tab.get_content(self) -> 'str'
+zendriver.Tab.evaluate(self, expression: 'str', await_promise: 'bool' = False, return_by_value: 'bool' = True) -> 'Any | None | typing.Tuple[cdp.runtime.RemoteObject, cdp.runtime.ExceptionDetails | None]'
+zendriver.Tab.save_screenshot(self, filename: 'Optional[PathLike]' = 'auto', format: 'str' = 'jpeg', full_page: 'bool' = False) -> 'str'
+zendriver.Tab.sleep(self, t: 'Union[int, float]' = 0.25) -> 'None'
 ```
+
+The `config: configparser.ConfigParser = <configparser.ConfigParser object at 0x...>`
+default's hex memory address will differ on every run/machine (it's a live
+object instance, not a stable literal) — that is expected and does not
+indicate drift.
 
 - `get_content()` returned real, non-zero-length HTML (559 chars) for `https://example.com`.
 - `evaluate("document.title")` returned `"Example Domain"` exactly as expected.
