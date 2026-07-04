@@ -1,0 +1,82 @@
+from __future__ import annotations
+import asyncio, os, tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import zendriver as zd
+
+from . import binary
+from .extract import to_markdown
+
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+_CANDIDATES = ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"]
+
+@dataclass
+class Result:
+    final_url: str
+    title: str | None
+    status: int | None
+    content_type: str | None
+    body: str
+    truncated: bool
+    screenshot: str | None
+    is_binary: bool
+
+def upgrade(url: str) -> str:
+    return "https://" + url[len("http://"):] if url.startswith("http://") else url
+
+def resolve_browser() -> str | None:
+    env = os.environ.get("SNEAKY_BROWSER_PATH")
+    if env and Path(env).exists():
+        return env
+    return next((c for c in _CANDIDATES if Path(c).exists()), None)
+
+def _dest(dest_dir) -> Path:
+    return Path(dest_dir) if dest_dir else Path(tempfile.gettempdir()) / "sneaky-claude"
+
+async def sniff(url: str, timeout: float):
+    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout,
+                                 headers={"User-Agent": UA}) as client:
+        async with client.stream("GET", url) as resp:
+            ct = resp.headers.get("content-type", "")
+            need_body = bool(ct) and "text/html" not in ct.lower()
+            body = await resp.aread() if need_body else None
+            return ct or None, resp.status_code, body
+
+async def render(url: str, timeout: float, *, screenshot: bool, dest_dir):
+    browser = await zd.start(headless=True, browser_executable_path=resolve_browser())
+    try:
+        page = await asyncio.wait_for(browser.get(url), timeout=timeout)
+        await page.sleep(2)
+        html = await page.get_content()
+        title = await page.evaluate("document.title")
+        final_url = await page.evaluate("location.href")
+        shot = None
+        if screenshot:
+            d = _dest(dest_dir); d.mkdir(parents=True, exist_ok=True)
+            shot = str(d / "sneakyfetch-screenshot.png")
+            await page.save_screenshot(shot, format="png", full_page=True)
+        return html, final_url or url, title, shot
+    finally:
+        await browser.stop()
+
+async def fetch(url: str, *, full=False, screenshot=False, raw=False,
+                timeout: float = 30.0, dest_dir=None) -> Result:
+    url = upgrade(url)
+    ct, status, body = await sniff(url, timeout)
+    if binary.is_binary(ct):
+        data = body or b""
+        path = binary.persist(data, ct, _dest(dest_dir))
+        return Result(url, None, status, ct, binary.binary_note(path, ct, len(data)),
+                      False, None, True)
+    if ct and "text/html" not in ct.lower():           # non-HTML text: pass through
+        text = (body or b"").decode("utf-8", "ignore")
+        return Result(url, None, status, ct, text, False, None, False)
+    html, final_url, title, shot = await render(url, timeout, screenshot=screenshot,
+                                                dest_dir=dest_dir)
+    if raw:
+        return Result(final_url, title, status, ct, html, False, shot, False)
+    md, truncated = to_markdown(html, full=full)
+    return Result(final_url, title, status, ct, md, truncated, shot, False)
