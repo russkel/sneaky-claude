@@ -31,3 +31,8 @@ and bot-protected pages that WebFetch cannot reach.
 
 - Use WebSearch to discover URLs, then sneaky-fetch to read them.
 - If a fetch times out or hits a challenge, retry with a larger `--timeout`.
+- `--proxy` routes the fetch through Chromium's `--proxy-server` (supports
+  `http://`, `https://`, `socks5://`). When `--proxy` is set the pre-render
+  content-type sniff is skipped to avoid leaking your real IP/DNS, so
+  binary/PDF content-type routing is NOT applied on proxied fetches — the page
+  is rendered instead. Authenticated proxies (user:pass) are not yet supported.
