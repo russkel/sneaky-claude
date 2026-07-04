@@ -9,6 +9,12 @@ The built-in WebFetch tool is disabled. To read any URL, run the `sneaky-fetch`
 command via Bash. It drives real Chromium (undetected), so it works on JS-heavy
 and bot-protected pages that WebFetch cannot reach.
 
+## Prerequisites
+
+The `sneaky-fetch` command must be on your PATH (it ships with the sneaky-claude package):
+
+    command -v sneaky-fetch || uv tool install --from "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/sneaky-claude" sneaky-claude
+
 ## Usage
 
     sneaky-fetch <url>              # main-content Markdown (default)

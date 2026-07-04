@@ -1,0 +1,16 @@
+{
+  "name": "sneaky-claude",
+  "owner": { "name": "Russ Webber", "email": "russ.webber@greenroomrobotics.com" },
+  "plugins": [
+    {
+      "name": "sneaky-fetch",
+      "source": "./plugins/sneaky-fetch",
+      "description": "Bot-evading, JS-rendering WebFetch replacement (disables the built-in WebFetch)."
+    },
+    {
+      "name": "sneaky-tools",
+      "source": "./plugins/sneaky-tools",
+      "description": "Skills for obtaining books and papers Claude can't get from open sources."
+    }
+  ]
+}

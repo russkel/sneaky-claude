@@ -1,0 +1,8 @@
+{
+  "name": "sneaky-fetch",
+  "description": "Bot-evading, JS-rendering replacement for the built-in WebFetch tool.",
+  "version": "0.1.0",
+  "author": { "name": "Russ Webber", "email": "russ.webber@greenroomrobotics.com" },
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json"
+}
