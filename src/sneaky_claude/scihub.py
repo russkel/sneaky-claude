@@ -1,36 +1,44 @@
 #!/usr/bin/env python3
-"""Resolve a DOI to its Sci-Hub PDF URL using zendriver.
-
-Usage:
-    ./scihub_fetch.py 10.1016/j.msea.2020.139860
-"""
+"""Download a paper PDF from Sci-Hub by DOI (drives zendriver, then httpx)."""
 
 import argparse
 import asyncio
+import re
 import sys
 from urllib.parse import urljoin
 
 import zendriver as zd
 
+from ._download import download_first_working
+
 BASE = "https://sci-hub.mobi/en/"
 
 
-async def resolve(doi: str, headless: bool = True) -> str | None:
-    """Load the Sci-Hub page for `doi` and return the embedded iframe URL."""
-    url = urljoin(BASE, doi)
+def _normalize_doi(doi: str) -> str:
+    """Strip a doi.org/dx.doi.org prefix and surrounding slashes/whitespace."""
+    d = doi.strip()
+    if "doi.org/" in d:
+        d = d.split("doi.org/", 1)[1]
+    return d.strip().rstrip("/")
+
+
+def _doi_to_filename(doi: str) -> str:
+    """Sanitize a DOI into a .pdf filename (unsafe chars → underscore)."""
+    stem = re.sub(r"[^A-Za-z0-9._-]", "_", _normalize_doi(doi))
+    return f"{stem}.pdf"
+
+
+async def resolve(doi: str, *, base: str = BASE, headless: bool = True) -> "str | None":
+    """Load the Sci-Hub page for `doi` and return the embedded PDF (iframe) URL."""
+    url = urljoin(base, doi)
     browser = await zd.start(headless=headless)
     try:
         page = await browser.get(url)
-
-        # Sci-Hub embeds the paper in <iframe title="PDF Viewer" ...>. The page
-        # also contains ad and reCAPTCHA iframes, so match the viewer directly
-        # and fall back to any iframe whose src looks like a PDF.
         iframe = None
         try:
             iframe = await page.select('iframe[title="PDF Viewer"]', timeout=20)
         except asyncio.TimeoutError:
             iframe = None
-
         if not iframe:
             iframes = await page.select_all("iframe", timeout=5)
             for candidate in iframes:
@@ -38,42 +46,52 @@ async def resolve(doi: str, headless: bool = True) -> str | None:
                 if ".pdf" in cand_src.lower() or candidate.attrs.get("title") == "PDF Viewer":
                     iframe = candidate
                     break
-
         if not iframe:
             return None
-
         src = iframe.attrs.get("src") or iframe.attrs.get("original-url")
         if not src:
             return None
-
-        # Sci-Hub often serves protocol-relative or site-relative URLs.
         if src.startswith("//"):
             src = "https:" + src
         elif src.startswith("/"):
             src = urljoin(url, src)
-
         return src
     finally:
         await browser.stop()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Resolve a DOI to its Sci-Hub PDF URL.")
-    parser.add_argument("doi", help="DOI to look up, e.g. 10.1016/j.msea.2020.139860")
-    parser.add_argument(
-        "--no-headless",
-        action="store_true",
-        help="Run the browser with a visible window (useful for debugging).",
+async def _fetch_pdf(doi, out, *, base, timeout, headless):
+    pdf_url = await resolve(doi, base=base, headless=headless)
+    if not pdf_url:
+        return None, None
+    path = await download_first_working(
+        [pdf_url], out, timeout=timeout,
+        fallback_stem=doi.replace("/", "_"), extension="pdf",
+        filename=_doi_to_filename(doi),
     )
+    return pdf_url, path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Download a paper PDF from Sci-Hub by DOI.")
+    parser.add_argument("doi", help="DOI, e.g. 10.1016/j.msea.2020.139860")
+    parser.add_argument("--out", default=None, help="Output directory or file path")
+    parser.add_argument("--timeout", type=int, default=60, help="Download timeout (s)")
+    parser.add_argument("--base", default=BASE, help="Sci-Hub base URL (with /en/)")
+    parser.add_argument("--no-headless", action="store_true", help="Visible browser (debug)")
     args = parser.parse_args()
 
-    src = asyncio.run(resolve(args.doi, headless=not args.no_headless))
-
-    if not src:
-        print(f"No iframe URL found for DOI: {args.doi}", file=sys.stderr)
+    doi = _normalize_doi(args.doi)
+    pdf_url, path = asyncio.run(
+        _fetch_pdf(doi, args.out, base=args.base, timeout=args.timeout, headless=not args.no_headless)
+    )
+    if not pdf_url:
+        print(f"Sci-Hub has no PDF for DOI: {doi}", file=sys.stderr)
         return 1
-
-    print(src)
+    if not path:
+        print(f"Failed to download PDF for DOI: {doi} ({pdf_url})", file=sys.stderr)
+        return 1
+    print(path)
     return 0
 
 
