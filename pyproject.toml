@@ -10,6 +10,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28.1",
     "markdownify>=1.2.3",
+    "selectolax>=0.3.25",
     "trafilatura>=2.1.0",
     "zendriver>=0.15.4",
 ]
@@ -26,6 +27,8 @@ dev = [
 
 [project.scripts]
 sneaky-fetch = "sneaky_claude.cli:run"
+scihub-fetch = "sneaky_claude.scihub:main"
+annas-archive-fetch = "sneaky_claude.annas:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
