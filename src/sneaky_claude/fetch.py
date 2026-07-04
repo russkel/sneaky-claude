@@ -36,44 +36,48 @@ def resolve_browser() -> str | None:
 def _dest(dest_dir) -> Path:
     return Path(dest_dir) if dest_dir else Path(tempfile.gettempdir()) / "sneaky-claude"
 
-async def sniff(url: str, timeout: float):
+async def sniff(url: str, timeout: float, *, transport=None):
     async with httpx.AsyncClient(follow_redirects=True, timeout=timeout,
-                                 headers={"User-Agent": UA}) as client:
+                                 headers={"User-Agent": UA}, transport=transport) as client:
         async with client.stream("GET", url) as resp:
             ct = resp.headers.get("content-type", "")
             need_body = bool(ct) and "text/html" not in ct.lower()
             body = await resp.aread() if need_body else None
-            return ct or None, resp.status_code, body
+            return ct or None, resp.status_code, body, str(resp.url)
+
+async def _navigate(browser, url: str, screenshot: bool, dest_dir):
+    page = await browser.get(url)
+    await page.sleep(2)
+    html = await page.get_content()
+    title = await page.evaluate("document.title")
+    final_url = await page.evaluate("location.href")
+    shot = None
+    if screenshot:
+        d = _dest(dest_dir); d.mkdir(parents=True, exist_ok=True)
+        shot = str(d / "sneakyfetch-screenshot.png")
+        await page.save_screenshot(shot, format="png", full_page=True)
+    return html, final_url or url, title, shot
 
 async def render(url: str, timeout: float, *, screenshot: bool, dest_dir):
     browser = await zd.start(headless=True, browser_executable_path=resolve_browser())
     try:
-        page = await asyncio.wait_for(browser.get(url), timeout=timeout)
-        await page.sleep(2)
-        html = await page.get_content()
-        title = await page.evaluate("document.title")
-        final_url = await page.evaluate("location.href")
-        shot = None
-        if screenshot:
-            d = _dest(dest_dir); d.mkdir(parents=True, exist_ok=True)
-            shot = str(d / "sneakyfetch-screenshot.png")
-            await page.save_screenshot(shot, format="png", full_page=True)
-        return html, final_url or url, title, shot
+        return await asyncio.wait_for(_navigate(browser, url, screenshot, dest_dir),
+                                      timeout=timeout)
     finally:
         await browser.stop()
 
 async def fetch(url: str, *, full=False, screenshot=False, raw=False,
                 timeout: float = 30.0, dest_dir=None) -> Result:
     url = upgrade(url)
-    ct, status, body = await sniff(url, timeout)
+    ct, status, body, final_url = await sniff(url, timeout)
     if binary.is_binary(ct):
         data = body or b""
         path = binary.persist(data, ct, _dest(dest_dir))
-        return Result(url, None, status, ct, binary.binary_note(path, ct, len(data)),
+        return Result(final_url, None, status, ct, binary.binary_note(path, ct, len(data)),
                       False, None, True)
     if ct and "text/html" not in ct.lower():           # non-HTML text: pass through
         text = (body or b"").decode("utf-8", "ignore")
-        return Result(url, None, status, ct, text, False, None, False)
+        return Result(final_url, None, status, ct, text, False, None, False)
     html, final_url, title, shot = await render(url, timeout, screenshot=screenshot,
                                                 dest_dir=dest_dir)
     if raw:

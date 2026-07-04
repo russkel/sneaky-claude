@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import httpx
 import pytest
 from sneaky_claude import fetch as F
 
@@ -15,7 +16,7 @@ def test_resolve_browser_prefers_env(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_fetch_binary_persists_without_browser(monkeypatch, tmp_path):
     async def fake_sniff(url, timeout):
-        return "image/png", 200, b"\x89PNG\r\ndata"
+        return "image/png", 200, b"\x89PNG\r\ndata", "https://x.com/i.png"
     monkeypatch.setattr(F, "sniff", fake_sniff)
     async def boom(*a, **k):  # render must NOT be called for binary
         raise AssertionError("render called for binary")
@@ -28,7 +29,7 @@ async def test_fetch_binary_persists_without_browser(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_fetch_html_renders_and_converts(monkeypatch, tmp_path):
     async def fake_sniff(url, timeout):
-        return "text/html; charset=utf-8", 200, None
+        return "text/html; charset=utf-8", 200, None, "https://x.com"
     async def fake_render(url, timeout, *, screenshot, dest_dir):
         return ("<html><body><article><h1>T</h1><p>Hello body.</p></article></body></html>",
                 "https://x.com/final", "T", None)
@@ -38,3 +39,61 @@ async def test_fetch_html_renders_and_converts(monkeypatch, tmp_path):
     assert r.is_binary is False
     assert r.final_url == "https://x.com/final"
     assert "Hello body." in r.body
+
+@pytest.mark.asyncio
+async def test_fetch_binary_uses_sniff_final_url_after_redirect(monkeypatch, tmp_path):
+    async def fake_sniff(url, timeout):
+        return "image/png", 200, b"\x89PNG\r\ndata", "https://x.com/redirected.png"
+    monkeypatch.setattr(F, "sniff", fake_sniff)
+    async def boom(*a, **k):
+        raise AssertionError("render called for binary")
+    monkeypatch.setattr(F, "render", boom)
+    r = await F.fetch("https://x.com/i.png", dest_dir=tmp_path)
+    assert r.final_url == "https://x.com/redirected.png"
+
+@pytest.mark.asyncio
+async def test_fetch_non_html_text_passes_through_without_render(monkeypatch, tmp_path):
+    async def fake_sniff(url, timeout):
+        return "application/json", 200, b'{"a":1}', "https://x.com/final"
+    monkeypatch.setattr(F, "sniff", fake_sniff)
+    async def boom(*a, **k):  # render must NOT be called for non-HTML text passthrough
+        raise AssertionError("render called for non-HTML text")
+    monkeypatch.setattr(F, "render", boom)
+    r = await F.fetch("https://x.com/data.json", dest_dir=tmp_path)
+    assert r.is_binary is False
+    assert r.body == '{"a":1}'
+    assert r.content_type == "application/json"
+    assert r.final_url == "https://x.com/final"
+
+def _mock_transport(content_type: str, body: bytes) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": content_type}, content=body)
+    return httpx.MockTransport(handler)
+
+@pytest.mark.asyncio
+async def test_sniff_does_not_read_body_for_text_html():
+    transport = _mock_transport("text/html; charset=utf-8", b"<html>hi</html>")
+    ct, status, body, final_url = await F.sniff("https://x.com", 5.0, transport=transport)
+    assert ct == "text/html; charset=utf-8"
+    assert status == 200
+    assert body is None
+    assert isinstance(final_url, str)
+
+@pytest.mark.asyncio
+async def test_sniff_reads_body_for_json():
+    transport = _mock_transport("application/json", b'{"a":1}')
+    ct, status, body, final_url = await F.sniff("https://x.com/a.json", 5.0, transport=transport)
+    assert ct == "application/json"
+    assert status == 200
+    assert body == b'{"a":1}'
+    assert isinstance(final_url, str)
+
+@pytest.mark.asyncio
+async def test_sniff_reads_body_for_image():
+    png_bytes = b"\x89PNG\r\ndata"
+    transport = _mock_transport("image/png", png_bytes)
+    ct, status, body, final_url = await F.sniff("https://x.com/i.png", 5.0, transport=transport)
+    assert ct == "image/png"
+    assert status == 200
+    assert body == png_bytes
+    assert isinstance(final_url, str)
