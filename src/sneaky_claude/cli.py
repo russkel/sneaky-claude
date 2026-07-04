@@ -12,6 +12,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--screenshot", action="store_true", help="Also save a full-page PNG")
     p.add_argument("--raw", action="store_true", help="Emit rendered HTML, no Markdown conversion")
     p.add_argument("--timeout", type=float, default=30.0)
+    p.add_argument("-p", "--proxy", default=None,
+                   help="Route the fetch through a proxy, e.g. socks5://127.0.0.1:9050 or "
+                        "http://host:port")
     p.add_argument("--json", action="store_true", dest="as_json")
     return p
 
@@ -19,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         r = asyncio.run(_fetch.fetch(args.url, full=args.full, screenshot=args.screenshot,
-                                     raw=args.raw, timeout=args.timeout))
+                                     raw=args.raw, timeout=args.timeout, proxy=args.proxy))
     except Exception as e:  # noqa: BLE001 — surface any failure to stderr
         print(f"sneaky-fetch error: {e}", file=sys.stderr)
         return 1

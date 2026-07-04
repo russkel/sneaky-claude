@@ -58,3 +58,14 @@ def test_cli_forwards_flags_to_fetch(monkeypatch, capsys):
     assert captured["raw"] is True
     assert captured["screenshot"] is True
     assert captured["timeout"] == 60.0
+    assert captured["proxy"] is None
+
+def test_cli_forwards_proxy_flag_to_fetch(monkeypatch, capsys):
+    captured = {}
+    async def fake_fetch(url, **kw):
+        captured.update(kw)
+        return _fake_result()
+    monkeypatch.setattr(F, "fetch", fake_fetch)
+    code = cli.main(["https://x.com", "--proxy", "socks5://127.0.0.1:9050"])
+    assert code == 0
+    assert captured["proxy"] == "socks5://127.0.0.1:9050"

@@ -58,8 +58,12 @@ async def _navigate(browser, url: str, screenshot: bool, dest_dir):
         await page.save_screenshot(shot, format="png", full_page=True)
     return html, final_url or url, title, shot
 
-async def render(url: str, timeout: float, *, screenshot: bool, dest_dir):
-    browser = await zd.start(headless=True, browser_executable_path=resolve_browser())
+def browser_args_for(proxy: str | None) -> list[str] | None:
+    return [f"--proxy-server={proxy}"] if proxy else None
+
+async def render(url: str, timeout: float, *, screenshot: bool, dest_dir, proxy: str | None = None):
+    browser = await zd.start(headless=True, browser_executable_path=resolve_browser(),
+                             browser_args=browser_args_for(proxy))
     try:
         return await asyncio.wait_for(_navigate(browser, url, screenshot, dest_dir),
                                       timeout=timeout)
@@ -67,14 +71,19 @@ async def render(url: str, timeout: float, *, screenshot: bool, dest_dir):
         await browser.stop()
 
 async def fetch(url: str, *, full=False, screenshot=False, raw=False,
-                timeout: float = 30.0, dest_dir=None) -> Result:
+                timeout: float = 30.0, dest_dir=None, proxy: str | None = None) -> Result:
     url = upgrade(url)
-    try:
-        ct, status, body, final_url = await sniff(url, timeout)
-    except Exception:
-        # A blocked/reset plain-httpx sniff must not kill the whole fetch —
-        # fall through to the browser render (the case this tool exists for).
+    if proxy:
+        # Never let the plain-httpx sniff leak the real IP/DNS ahead of a
+        # proxied render — skip straight to the browser, through the proxy.
         ct, status, body, final_url = None, None, None, url
+    else:
+        try:
+            ct, status, body, final_url = await sniff(url, timeout)
+        except Exception:
+            # A blocked/reset plain-httpx sniff must not kill the whole fetch —
+            # fall through to the browser render (the case this tool exists for).
+            ct, status, body, final_url = None, None, None, url
     if binary.is_binary(ct):
         data = body or b""
         path = binary.persist(data, ct, _dest(dest_dir))
@@ -85,7 +94,7 @@ async def fetch(url: str, *, full=False, screenshot=False, raw=False,
         body_text, truncated = cap(text)
         return Result(final_url, None, status, ct, body_text, truncated, None, False)
     html, final_url, title, shot = await render(url, timeout, screenshot=screenshot,
-                                                dest_dir=dest_dir)
+                                                dest_dir=dest_dir, proxy=proxy)
     if raw:
         raw_body, truncated = cap(html)
         return Result(final_url, title, status, ct, raw_body, truncated, shot, False)

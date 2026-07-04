@@ -17,6 +17,7 @@ and bot-protected pages that WebFetch cannot reach.
     sneaky-fetch <url> --screenshot # also save a full-page PNG (path printed)
     sneaky-fetch <url> --json       # structured envelope
     sneaky-fetch <url> --timeout 60 # navigation timeout (seconds)
+    sneaky-fetch <url> --proxy <url> # route through a proxy, e.g. socks5://127.0.0.1:9050
 
 ## Interpreting output
 

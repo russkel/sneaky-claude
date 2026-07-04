@@ -30,7 +30,7 @@ async def test_fetch_binary_persists_without_browser(monkeypatch, tmp_path):
 async def test_fetch_html_renders_and_converts(monkeypatch, tmp_path):
     async def fake_sniff(url, timeout):
         return "text/html; charset=utf-8", 200, None, "https://x.com"
-    async def fake_render(url, timeout, *, screenshot, dest_dir):
+    async def fake_render(url, timeout, *, screenshot, dest_dir, proxy=None):
         return ("<html><body><article><h1>T</h1><p>Hello body.</p></article></body></html>",
                 "https://x.com/final", "T", None)
     monkeypatch.setattr(F, "sniff", fake_sniff)
@@ -76,7 +76,7 @@ async def test_fetch_falls_back_to_render_when_sniff_raises(monkeypatch, tmp_pat
     # must degrade gracefully to a browser render, not kill the whole fetch.
     async def fake_sniff(url, timeout):
         raise httpx.ConnectError("connection reset")
-    async def fake_render(url, timeout, *, screenshot, dest_dir):
+    async def fake_render(url, timeout, *, screenshot, dest_dir, proxy=None):
         return ("<html><body><article><h1>T</h1><p>Rendered body.</p></article></body></html>",
                 "https://x.com/final", "T", None)
     monkeypatch.setattr(F, "sniff", fake_sniff)
@@ -113,3 +113,28 @@ async def test_sniff_reads_body_for_image():
     assert status == 200
     assert body == png_bytes
     assert isinstance(final_url, str)
+
+def test_browser_args_for_none_returns_none():
+    assert F.browser_args_for(None) is None
+
+def test_browser_args_for_proxy_builds_proxy_server_arg():
+    assert F.browser_args_for("socks5://127.0.0.1:9050") == \
+        ["--proxy-server=socks5://127.0.0.1:9050"]
+
+@pytest.mark.asyncio
+async def test_fetch_skips_sniff_and_renders_through_proxy(monkeypatch, tmp_path):
+    # Proxied fetches must never run the plain-httpx sniff — that would leak
+    # the real IP/DNS ahead of the proxied browser render.
+    async def sniff_must_not_run(url, timeout):
+        raise AssertionError("sniff must not run when proxied")
+    monkeypatch.setattr(F, "sniff", sniff_must_not_run)
+    captured = {}
+    async def fake_render(url, timeout, *, screenshot, dest_dir, proxy=None):
+        captured["proxy"] = proxy
+        return ("<html><body><article><h1>T</h1><p>Proxied body.</p></article></body></html>",
+                "https://x.com/final", "T", None)
+    monkeypatch.setattr(F, "render", fake_render)
+    r = await F.fetch("https://x.com", proxy="socks5://127.0.0.1:9050", dest_dir=tmp_path)
+    assert captured["proxy"] == "socks5://127.0.0.1:9050"
+    assert "Proxied body." in r.body
+    assert r.status is None

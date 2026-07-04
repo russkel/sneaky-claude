@@ -80,6 +80,7 @@ sneaky-fetch <url> --raw        # rendered HTML, no conversion
 sneaky-fetch <url> --screenshot # also save a full-page PNG (path printed)
 sneaky-fetch <url> --json       # structured envelope
 sneaky-fetch <url> --timeout 60 # navigation timeout in seconds
+sneaky-fetch <url> --proxy socks5://127.0.0.1:9050  # route through a proxy (also -p)
 ```
 
 `http://` URLs are automatically upgraded to `https://`. Output is capped
@@ -143,3 +144,7 @@ checks are intentionally not implemented.
   (no streaming to file), and non-UTF-8 non-HTML text passthrough is decoded
   with `errors="ignore"`, which can silently drop or mangle bytes. Both are
   documented follow-ups, not yet guarded against.
+- When `--proxy` is set, the pre-render content-type sniff is skipped (to
+  avoid leaking your real IP/DNS), so binary/PDF content-type routing is not
+  applied on proxied fetches — the page is rendered. Authenticated proxies
+  (user:pass) are not yet supported (would require CDP Fetch auth handling).
